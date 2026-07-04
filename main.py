@@ -1,6 +1,8 @@
 import pandas as pd
+from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import OneHotEncoder, LabelEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
 MAX_SAMPLES = 100
 LABEL_KEY = 'Irrigation_Need'
@@ -10,25 +12,46 @@ if __name__ == '__main__':
     test = pd.read_csv('data/test.csv')[:MAX_SAMPLES]
 
     non_ordered_categorical_cols = ['Soil_Type', 'Crop_Type', 'Season', 'Irrigation_Type', 'Water_Source', 'Region']
-    ordered_categorical_cols = ['Crop_Growth_Stage', 'Mulching_Used', 'Irrigation_Need']
+    ordered_categorical_cols = ['Crop_Growth_Stage', 'Mulching_Used']
 
-    train_numerics = train.drop(columns=ordered_categorical_cols + non_ordered_categorical_cols)
+    numeric_cols = train.drop(
+        columns=ordered_categorical_cols + non_ordered_categorical_cols + [LABEL_KEY]).columns.tolist()
 
-    encoder = OneHotEncoder(sparse_output=False, handle_unknown='ignore')
-    encoder.fit(train[non_ordered_categorical_cols])
-    encoded_columns = encoder.get_feature_names_out()
-    encoded_train = encoder.transform(train[non_ordered_categorical_cols])
+    one_hot_enc = OneHotEncoder(sparse_output=False, handle_unknown='ignore')
 
-    encoded_train = pd.DataFrame(encoded_train, columns=encoded_columns)
-    encoded_train = pd.concat([train_numerics, encoded_train], axis=1)
+    crop_growth_stages = ['Sowing', 'Vegetative', 'Flowering', 'Harvest']
+    mulching_used = ['No', 'Yes']
+    features_ordinal_enc = OrdinalEncoder(
+        categories=[crop_growth_stages, mulching_used],
+        handle_unknown='use_encoded_value',
+        unknown_value=-1
+    )
 
-    encoded_train = ...
+    irrigation_need = ['Low', 'Medium', 'High']
+    target_ordinal_enc = OrdinalEncoder(
+        categories=[irrigation_need],
+        handle_unknown='use_encoded_value',
+        unknown_value=-1
+    )
 
-    x_train = train[train.columns[:-1]]
-    y_train = train[train.columns[-1]]
+    X_train = train.drop(columns=[LABEL_KEY])
+    y_train = target_ordinal_enc.fit_transform(train[[LABEL_KEY]]).ravel()
 
-    model = LogisticRegression()
+    scaler = StandardScaler()
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ('num', scaler, numeric_cols),
+            ('ord', features_ordinal_enc, ordered_categorical_cols),
+            ('ohe', one_hot_enc, non_ordered_categorical_cols)
+        ]
+    )
+    pipeline = Pipeline(steps=[
+        ('preprocessor', preprocessor),
+        ('classifier', LogisticRegression())
+    ])
 
-    model.fit(x_train, y_train)
-    model.score(x_train, y_train)
+    pipeline.fit(X_train, y_train)
+    print("Pipeline successfully fitted!")
+
+    pipeline.score(X_train, y_train)
     3
