@@ -3,8 +3,9 @@ from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
+from sklearn.model_selection import cross_val_score
 
-MAX_SAMPLES = 100
+MAX_SAMPLES = 600_000
 LABEL_KEY = 'Irrigation_Need'
 
 if __name__ == '__main__':
@@ -53,5 +54,8 @@ if __name__ == '__main__':
     pipeline.fit(X_train, y_train)
     print("Pipeline successfully fitted!")
 
-    pipeline.score(X_train, y_train)
-    3
+    # Run 5-fold cross-validation across your pipeline
+    cv_scores = cross_val_score(pipeline, X_train, y_train, cv=5)
+
+    print(f"All CV Scores: {cv_scores}")
+    print(f"Real Average Performance: {cv_scores.mean():.2f}")
