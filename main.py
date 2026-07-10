@@ -1,6 +1,6 @@
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 from sklearn.model_selection import cross_val_score
@@ -10,13 +10,16 @@ LABEL_KEY = 'Irrigation_Need'
 
 if __name__ == '__main__':
     train = pd.read_csv('data/train.csv')[:MAX_SAMPLES].drop(columns=['id'])
-    test = pd.read_csv('data/test.csv')[:MAX_SAMPLES]
 
     non_ordered_categorical_cols = ['Soil_Type', 'Crop_Type', 'Season', 'Irrigation_Type', 'Water_Source', 'Region']
     ordered_categorical_cols = ['Crop_Growth_Stage', 'Mulching_Used']
 
     numeric_cols = train.drop(
         columns=ordered_categorical_cols + non_ordered_categorical_cols + [LABEL_KEY]).columns.tolist()
+
+    target_map = {'Low': 0, 'Medium': 1, 'High': 2}
+    X_train = train.drop(columns=[LABEL_KEY])
+    y_train = train[LABEL_KEY].map(target_map)
 
     one_hot_enc = OneHotEncoder(sparse_output=False, handle_unknown='ignore')
 
@@ -28,16 +31,6 @@ if __name__ == '__main__':
         unknown_value=-1
     )
 
-    irrigation_need = ['Low', 'Medium', 'High']
-    target_ordinal_enc = OrdinalEncoder(
-        categories=[irrigation_need],
-        handle_unknown='use_encoded_value',
-        unknown_value=-1
-    )
-
-    X_train = train.drop(columns=[LABEL_KEY])
-    y_train = target_ordinal_enc.fit_transform(train[[LABEL_KEY]]).ravel()
-
     scaler = StandardScaler()
     preprocessor = ColumnTransformer(
         transformers=[
@@ -46,16 +39,14 @@ if __name__ == '__main__':
             ('ohe', one_hot_enc, non_ordered_categorical_cols)
         ]
     )
+
     pipeline = Pipeline(steps=[
         ('preprocessor', preprocessor),
-        ('classifier', LogisticRegression())
+        ('classifier', HistGradientBoostingClassifier(class_weight='balanced', random_state=42))
     ])
 
-    pipeline.fit(X_train, y_train)
-    print("Pipeline successfully fitted!")
+    cv_accuracy = cross_val_score(pipeline, X_train, y_train, cv=5, scoring='accuracy')
+    cv_f1_macro = cross_val_score(pipeline, X_train, y_train, cv=5, scoring='f1_macro')
 
-    # Run 5-fold cross-validation across your pipeline
-    cv_scores = cross_val_score(pipeline, X_train, y_train, cv=5)
-
-    print(f"All CV Scores: {cv_scores}")
-    print(f"Real Average Performance: {cv_scores.mean():.2f}")
+    print(f"Mean Accuracy: {cv_accuracy.mean():.3f}")
+    print(f"Mean Macro F1-Score: {cv_f1_macro.mean():.3f}")
